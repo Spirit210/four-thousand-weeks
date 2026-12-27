@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#121212"/>
+  <rect x="56" y="56" width="400" height="400" rx="48" fill="#1b1b19" stroke="#2c2c29" stroke-width="4"/>
+  <text x="256" y="262" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="118" fill="#ece9e2">4000</text>
+  <text x="256" y="338" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="44" letter-spacing="10" fill="#9db89a">WEEKS</text>
+</svg>
