@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "ftw-practice-v1";
+const CACHE = "ftw-practice-v2";
 const ASSETS = ["./", "index.html", "manifest.json", "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

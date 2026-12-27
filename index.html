@@ -97,22 +97,40 @@ let view = "today";
 let currentId = todayEntry().id;
 let query = "";
 
+function cleanProgress(p){
+  const index = p && Number.isInteger(p.index) && p.index >= 0 && p.index < ENTRIES.length ? p.index : 0;
+  const readDate = p && typeof p.readDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.readDate) ? p.readDate : null;
+  return {index, readDate};
+}
 function load(){
   try{
     const raw = localStorage.getItem(KEY);
-    if(!raw) return {version:1, bookmarks:[], practised:{}};
+    if(!raw) return {version:2, bookmarks:[], practised:{}, progress:{index:0, readDate:null}};
     const d = JSON.parse(raw);
     if(!d || !Array.isArray(d.bookmarks) || typeof d.practised !== "object" || !d.practised)
-      return {version:1, bookmarks:[], practised:{}};
-    return {version:1, bookmarks:d.bookmarks.filter(id=>ENTRIES.some(e=>e.id===id)),
-            practised:Object.fromEntries(Object.entries(d.practised).filter(([id])=>ENTRIES.some(e=>e.id===id)))};
-  }catch(e){ return {version:1, bookmarks:[], practised:{}}; }
+      return {version:2, bookmarks:[], practised:{}, progress:{index:0, readDate:null}};
+    return {version:2, bookmarks:d.bookmarks.filter(id=>ENTRIES.some(e=>e.id===id)),
+            practised:Object.fromEntries(Object.entries(d.practised).filter(([id])=>ENTRIES.some(e=>e.id===id))),
+            progress:cleanProgress(d.progress)};
+  }catch(e){ return {version:2, bookmarks:[], practised:{}, progress:{index:0, readDate:null}}; }
 }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(data)); }catch(e){} }
+function localToday(){
+  const n = new Date();
+  const pad = v => String(v).padStart(2, "0");
+  return n.getFullYear() + "-" + pad(n.getMonth()+1) + "-" + pad(n.getDate());
+}
 function todayEntry(){
-  const now = new Date();
-  const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
-  return ENTRIES[((day % ENTRIES.length) + ENTRIES.length) % ENTRIES.length];
+  // Progression is gated by the read check, not the calendar: the current
+  // entry stays until it is checked read, and the next entry appears the
+  // following day. Missed days skip nothing.
+  const p = data.progress;
+  if(p.readDate && p.readDate < localToday()){
+    p.index = (p.index + 1) % ENTRIES.length;
+    p.readDate = null;
+    save();
+  }
+  return ENTRIES[p.index];
 }
 function esc(s){ return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function paras(s){ return s.split(/\n\n+/).map(p=>"<p>"+esc(p.trim())+"</p>").join(""); }
@@ -139,15 +157,22 @@ function renderEntry(e, isToday){
     '<div class="card"><h3>Notice</h3><p>'+esc(e.notice)+'</p></div>' +
     '<div class="card"><h3>Drop</h3><p>'+esc(e.drop)+'</p></div>' +
     '<div class="actions">' +
+      (isToday ? '<button class="btn" id="readBtn" aria-pressed="'+!!data.progress.readDate+'">'+(data.progress.readDate?"Read \u2713":"I have read this")+'</button>' : '') +
       '<button class="btn" id="bmBtn" aria-pressed="'+bm+'">'+(bm?"Bookmarked":"Bookmark")+'</button>' +
       '<button class="btn" id="prBtn" aria-pressed="'+!!pr+'">'+(pr?"Practised":"Mark as practised")+'</button>' +
       '<button class="btn" id="copyBtn">Copy</button>' +
     '</div>' +
+    (isToday && data.progress.readDate ? '<p class="note">Read. The next entry appears tomorrow.</p>' : '') +
     (pr ? '<p class="note">Practised on '+esc(pr)+'</p>' : '') +
     '<div class="prevnext">' +
       '<button id="prevBtn" '+(i===0?"disabled":"")+'>\u2190 Previous'+(i>0?'<span class="t">'+esc(ENTRIES[i-1].title)+'</span>':'')+'</button>' +
       '<button id="nextBtn" '+(i===ENTRIES.length-1?"disabled":"")+'>Next \u2192'+(i<ENTRIES.length-1?'<span class="t">'+esc(ENTRIES[i+1].title)+'</span>':'')+'</button>' +
     '</div>';
+  const readBtn = document.getElementById("readBtn");
+  if(readBtn) readBtn.onclick = () => {
+    data.progress.readDate = data.progress.readDate ? null : localToday();
+    save(); render();
+  };
   document.getElementById("bmBtn").onclick = () => {
     data.bookmarks = bm ? data.bookmarks.filter(id=>id!==e.id) : [...data.bookmarks, e.id];
     save(); render();
@@ -233,7 +258,8 @@ importFile.onchange = async () => {
     const bookmarks = d.bookmarks.filter(id=>typeof id==="string" && ENTRIES.some(e=>e.id===id));
     const practised = Object.fromEntries(Object.entries(d.practised)
       .filter(([id,v])=>typeof v==="string" && ENTRIES.some(e=>e.id===id)));
-    data = {version:1, bookmarks, practised};
+    data = {version:2, bookmarks, practised, progress:cleanProgress(d.progress)};
+    currentId = todayEntry().id;
     save(); render();
     footerMsg.textContent = "Backup imported.";
   }catch(e){
